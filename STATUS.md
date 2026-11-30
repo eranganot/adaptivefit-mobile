@@ -1,43 +1,42 @@
 # AdaptiveFit — Status
 
-_Last updated: 2026-09-28 by Claude (weekly status review — sandbox DOWN; git state read from `.git/logs/HEAD` only, working tree NOT checked)._
-_Seeded from git history + prior session transcripts; confirm the "Next" items reflect your current intent._
+_Last updated: 2026-11-30 by Claude (weekly status review, first one made against GitHub main)._
 
-## Now (deployed & live on main)
-- Multi-thread coach: general chat + per-workout debrief threads, with per-thread rename + delete (3-dot menu).
-- Coach on Gemini 2.5 Pro with retry/backoff, summarizer pre-step, real-error surfacing.
-- Smart training/activity classifier + ask-flow (Home card + chat `classifySession` tool); auto-classify of AF-overlapping fit_sessions.
-- Analytics dual-axis charts (volume+pace, training-load+foot-pain); RPE×Pace / Dist×Pace toggles.
-- Roadmap collapses same-day duplicates; a logged workout suppresses the rest-day card.
-- Workout reminder notifications + Sunday week start.
-- New app icon (activity rings + AI spark). HEAD `f4c17a8` (deploy-verify on the C:\dev path; **no new feature commits since 2026-06-22 — 14 weeks**).
+## Now (deployed & live on main — prod `/api/health` reports `5cf1ca6` = GitHub main, checked 2026-11-30)
+- Multi-thread coach: general chat + per-workout debrief threads, rename + delete (QA still owed, see Ops).
+- Coach on Gemini with retry/backoff, summarizer pre-step, leaked-tool-call salvage, `proposeReplaceSession` (2026-09-29).
+- Smart training/activity classifier + ask-flow; auto-classify of AF-overlapping fit_sessions.
+- GPS active run (Phase 2, `3e23f4e`, 2026-05-02) and Google Fit → Health Connect sync (Phase 3 `31b2e93` 2026-05-02; Phase 8 HC migration 2026-05-18).
+- Analytics dual-axis charts; roadmap collapses same-day duplicates; workout reminders + Sunday week start.
+- Hardening round AF-1…AF-6 (2026-11-05→11-09): security upgrade (next 15.5.29), security headers + commit SHA in `/api/health` + read-only prod smoke, CI + Dependabot, atomic apply/revert + coach can't rewrite past sessions, migrations from empty DB via journal, per-user daily coach budget.
+- Railway config as code: `.railway/railway.ts` (PR #12, 2026-11-16).
 
-## Next (from ADAPTIVEFIT_EXECUTION_PLAN.md — confirm priority)
-1. **Phase 2** — Mapbox live run tracking: `useRunTracker` hook, wakeLock, run-summary with pace splits.
-2. **Phase 3** — Google Fit OAuth (read-only), nightly aggregate sync via Railway cron, cold-start Gemini analysis.
+## Last shipped
+- PR #12 (2026-11-16) — Railway deploy settings moved into `.railway/railway.ts`. Live (prod serves `5cf1ca6`).
+
+## Next
+- **Not defined.** Phases 1–3 + Phase 8 all shipped; `ADAPTIVEFIT_EXECUTION_PLAN.md` checkboxes are stale. Candidate list is `BACKLOG.md` "Active backlog" (top: AF → HC write-back). Eran to pick.
 
 ## 🔴 Ops actions (Eran only) — with age
-_Dates are when the item was FIRST flagged, and are carried forward, never reset. Anything open >2 weeks is BLOCKING._
+_Dates are when the item was FIRST flagged, carried forward, never reset. Anything open >2 weeks is BLOCKING._
 
-| first flagged | age | item |
-|---|---|---|
-| 2026-07-20 | **10 weeks — BLOCKING** | 🔴 **Phase 2 / Phase 3 are a dead "Next".** Ten consecutive reviews, zero commits behind them, repo silent 14 weeks. **Park it in one sentence in this file, or put a commit behind Phase 2.** The other two rows are downstream of this answer. |
-| 2026-06-22 | **14 weeks — BLOCKING** | 🔴 **Multi-thread coach QA has never been run** (migration 0007, legacy URL redirects, rename persistence, delete-then-recreate). Run it on the Pixel 9, or delete the claim from "Now". |
-| 2026-08-17 | **6 weeks — BLOCKING** | Uncommitted `.gitignore` (+7 lines: `.claude/`, `_to_delete/`). _Not re-checked 09-28 (sandbox down, no `git status`)._ Commit or discard. |
+| first flagged | age | item | verify-by |
+|---|---|---|---|
+| 2026-06-22 | **23 weeks — BLOCKING** | 🔴 **Multi-thread coach QA has never been run** (legacy URL redirects, rename persistence, delete-then-recreate). Run it on the Pixel 9, or say "close it" and it leaves this table. | Eran only (device QA). |
+
+Open dependabot PRs: #2/#3/#4 (Actions majors, since 2026-11-07), #14 (minor/patch, 2026-11-28).
 
 ## Pending QA
-- The multi-thread coach rename/delete checklist — **see Ops actions, 14 weeks unrun.**
+- Multi-thread coach rename/delete checklist — see Ops.
+- 2026-09-29 open question: multi-step coach turns may stop after step 1 (needs the `coachChatTurn response` log line). Not observed since.
 
 ## Known sharp edges
-See CLAUDE.md — `.next` cache after route renames, sandbox can't push. (Repo now on `C:\dev\` — OneDrive lock failures retired.)
+See CLAUDE.md — `.next` cache after route renames, sandbox can't push.
 
 ## Changelog (newest first)
+_Entries older than ~6 weeks are in `STATUS-ARCHIVE.md`._
 
-- 2026-09-29 (round 3) — **"Make today harder" produced a rest-day card (fixed).** Root cause (proven in code + the coach's own reply text): the tool set had no way to change a planned workout into a different one. The only removal tool was proposeSwapToRest, and the prompt taught "swapToRest + addSession" as the pattern. So the coach used rest as a delete step, and the card read as if it prescribed rest. Fix: new `proposeReplaceSession` → action `replace_session` (keeps the row and date, swaps run blocks, keeps warm-up/mobility/strength, fully revertible). swapToRest is now restricted to real rest. The prompt forbids rest-as-delete. The coach context now lists `modified` sessions too, so a changed session can be targeted again. Migration `0008_action_type_replace_session.sql`, and **0002 widened too**: every migration re-runs on each deploy, so 0002 re-adding a narrower CHECK would fail once a replace_session row exists. OPEN (INFERRED, not observed): the 11:4x reply said "two changes" but only one card appeared. Candidate: after its first function call Gemini waits for a functionResponse we never send, so a multi-step turn stops after step 1. Needs the `coachChatTurn response` log line for that turn: functionCallCount + finishReason.
-- 2026-09-29 (round 2) — **Cards late + Regenerate re-adds runs (fixed).** (1) **Cards only appeared after leaving the thread.** Root cause (proven in code, observed by Eran): the new reply got the id `opt-reply-<ts>`, cards match by `chatMessageId === msg.id`, and `router.refresh()` synced actions but never messages. The code comment claiming "the optimistic message gets the real id" was false. Fix: `coachChatTurn` returns `messageId`; ChatThread uses it. (2) **Regenerate put a 5 × 600 back next to the coach-added Easy Return.** Root cause: regen deletes only pending `auto` rows, then wrote Tue/Fri sessions without checking whether a surviving row (manual / coach_proposal / completed / modified) already owned that day. It was silent because roadmap/data.ts collapses only rest-vs-real and same-title duplicates, not two different real sessions. Fix: `lib/roadmap/slots.ts` `withoutOccupiedSlots`, applied before insert. Tests in `tests/roadmap-slots.test.ts`. (3) Sibling: `getChatHistory` did ASC + LIMIT 40, which returned the OLDEST 40 messages, so long threads hid their newest turns. Now takes the newest 40, oldest-first. Suspected, NOT verified: week/day indices are computed relative to "this Sunday" both when written and when read, which would shift the dates of rows written in an earlier week. Check before trusting.
-- 2026-09-29 — **Coach leaked tool calls as text (fixed).** Symptom: chat bubble showed `tool_code / print(default_api.…)` + a `thought` section; next turn applied cards Eran never saw explained, and the swap card said only "an upcoming session" so he declined it. **Root cause (PROVEN, Railway logs):** 10:16:57 `gemini-2.5-flash` replyLength 1564, functionCallCount 0, so the calls came back as text. We saved and rendered `response.text()` raw and replayed it as a model history turn. 10:49:43: replyLength 0, 3 real calls (classifySession, proposeSwapToRest, proposeAddSession) with card reasons copied word for word from the leak. **Ruled out:** our code building the text (no `tool_code` string in repo); turn-2 calls being new decisions (reasons verbatim from turn 1). **Why silent:** API call succeeded; `functionCallCount:0` looks like a normal text reply. **Fix:** `lib/coach/leakedToolCalls.ts` detects the leak, salvages `default_api.x(...)` into real function calls the same turn, and drops the text (tool-only fallback reply is used). Leaked rows are masked in history replay + chat display. Prompt forbids text-form tools/reasoning. swap/soften cards now name the session (`sessionLabel` stamped from the roadmap row). "New plan" requests now point to Roadmap → Regenerate (no chat tool for that). The log line now has `leaked` + `salvagedCount`; watch for `"leaked":true`. Tests: `tests/coach/leakedToolCalls.test.ts` (prod text as fixture).
-- 2026-09-28 — Weekly status review, **sandbox down** (workspace VM failed to mount; Windows update issue). Git read from `.git/logs/HEAD` without running git: **no commits since 2026-06-22 — 14 weeks quiet.** Working tree could NOT be checked. ✅ **The `.git/index.lock` left by the 09-21 run is gone** — Eran cleared it; closed. Ops ages bumped (coach QA 14w, Phase 2/3 10w, `.gitignore` 6w); nothing closed, nothing added. The park-or-build decision is still the only line anything else depends on.
-- 2026-08-31→09-21 (collapsed) — Four weekly reviews, repo quiet throughout, tree unchanged (`.gitignore` + STATUS.md). 09-14 and 09-21 runs each left a `.git/index.lock` via plain `git status`; both cleared by Eran. Permanent rule: weekly runs use `git --no-optional-locks` from the very first call.
-- 2026-07-20→08-25 (collapsed) — Weekly reviews: repo quiet since 2026-06-22; 87-file CRLF noise cleared 07-20; aged Ops table introduced 08-17; Phase 2/3 promoted to its top 08-25.
-- 2026-06-22 — Repo moved off OneDrive to `C:\dev\adaptivefit-mobile`; typecheck + lint green on new path. STATUS.md + CLAUDE.md seeded.
-- (prior) — app icon, coach rename/delete, multi-thread coach refactor (0007), smart classifier, Gemini 2.5 Pro coach.
+- 2026-11-30 — Weekly review against GitHub. **Closed as never open:** "Phase 2/3 dead Next" (both shipped 2026-05-02: `3e23f4e`, `31b2e93`; escalated in error from 07-20). **Closed:** uncommitted `.gitignore` row (`.claude/` and `_to_delete/` are in `.gitignore` on main; Mac tree clean). "Now" refreshed with AF-1…6 and PR #12. Coach QA stays open (23 weeks).
+- 2026-11-16 — PR #12: Railway config as code (`.railway/railway.ts`).
+- 2026-11-09 — PR #10: repo hygiene (gradlew LF + executable; Dependabot minor/patch only).
+- 2026-11-05→11-07 — PR #1: AF-1 security upgrade, AF-2 CI + Dependabot, AF-4 headers + SHA in health + prod smoke, AF-5 atomic actions, AF-6 migrations journal + daily coach budget, AF-B6 roadmap rows carry their date.
